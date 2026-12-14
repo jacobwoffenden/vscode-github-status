@@ -157,7 +157,9 @@ export function activate(context: vscode.ExtensionContext): void {
       clearInterval(pollTimer);
     }
     const config = vscode.workspace.getConfiguration("githubStatus");
-    const intervalMinutes = config.get<number>("pollIntervalMinutes", 5);
+    const minutes = config.get<unknown>("pollIntervalMinutes");
+    const intervalMinutes =
+      typeof minutes === "number" && minutes >= 1 && minutes <= 60 ? minutes : 5;
     pollTimer = setInterval(() => void refresh(), intervalMinutes * 60 * 1000);
   }
 
