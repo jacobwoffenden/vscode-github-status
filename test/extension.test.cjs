@@ -155,3 +155,39 @@ for (const [value, expectedMinutes] of [
     assert.equal(cancel.mock.calls[1].arguments[0], schedule.mock.calls[1].result);
   });
 }
+
+for (const [indicator, icon] of [
+  ["none", "pass"], ["minor", "warning"], ["major", "error"], ["critical", "stop-circle"],
+]) {
+  test(`renders the ${indicator} indicator`, { timeout: 5000 }, async (t) => {
+    const { startRequest } = await setup(t);
+    const { response, pending } = await startRequest();
+    response.end(JSON.stringify({
+      page: { updated_at: "2026-12-14T12:00:00.123+00:00" },
+      status: { indicator, description: "Current status" },
+    }));
+    await pending;
+    assert.equal(vscode.item.text, `$(${icon}) GitHub: Current status`);
+  });
+}
+
+for (const [indicator, updatedAt] of [
+  ["unknown", "2026-12-14T12:00:00Z"],
+  ["constructor", "2026-12-14T12:00:00Z"],
+  ["none", "not a date"],
+  ["none", ""],
+  ["none", 0],
+]) {
+  test(`shows Unknown for ${indicator} with timestamp ${JSON.stringify(updatedAt)}`, { timeout: 5000 }, async (t) => {
+    const { startRequest } = await setup(t);
+    const { response, pending } = await startRequest();
+    response.end(JSON.stringify({
+      page: { updated_at: updatedAt },
+      status: { indicator, description: "Operational" },
+    }));
+    await pending;
+    assert.equal(vscode.item.text, "$(alert) GitHub: Unknown");
+    assert.match(vscode.item.tooltip, /Failed to fetch GitHub status/);
+    assert.equal(vscode.item.backgroundColor, undefined);
+  });
+}

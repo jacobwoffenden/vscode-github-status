@@ -6,7 +6,14 @@ const STATUS_PAGE_URL = "https://www.githubstatus.com";
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
-type Indicator = "none" | "minor" | "major" | "critical";
+const INDICATOR_ICONS = {
+  none: "$(pass)",
+  minor: "$(warning)",
+  major: "$(error)",
+  critical: "$(stop-circle)",
+};
+
+type Indicator = keyof typeof INDICATOR_ICONS;
 
 interface GitHubStatus {
   page: {
@@ -23,17 +30,24 @@ function isGitHubStatus(value: unknown): value is GitHubStatus {
     return false;
   }
 
-  const status = (value as { status?: unknown }).status;
-  const page = (value as { page?: unknown }).page;
+  if (!("page" in value) || !("status" in value)) {
+    return false;
+  }
 
+  const { page, status } = value;
   return (
     typeof page === "object" &&
     page !== null &&
-    typeof (page as { updated_at?: unknown }).updated_at === "string" &&
+    "updated_at" in page &&
+    typeof page.updated_at === "string" &&
+    Number.isFinite(Date.parse(page.updated_at)) &&
     typeof status === "object" &&
     status !== null &&
-    typeof (status as { indicator?: unknown }).indicator === "string" &&
-    typeof (status as { description?: unknown }).description === "string"
+    "indicator" in status &&
+    typeof status.indicator === "string" &&
+    Object.hasOwn(INDICATOR_ICONS, status.indicator) &&
+    "description" in status &&
+    typeof status.description === "string"
   );
 }
 
@@ -76,19 +90,6 @@ function fetchStatus(signal: AbortSignal): Promise<GitHubStatus> {
   });
 }
 
-function indicatorToIcon(indicator: Indicator): string {
-  switch (indicator) {
-    case "none":
-      return "$(pass)";
-    case "minor":
-      return "$(warning)";
-    case "major":
-      return "$(error)";
-    case "critical":
-      return "$(stop-circle)";
-  }
-}
-
 function indicatorToBackground(indicator: Indicator): vscode.ThemeColor | undefined {
   switch (indicator) {
     case "minor":
@@ -117,7 +118,7 @@ export function activate(context: vscode.ExtensionContext): void {
   let pollTimer: ReturnType<typeof setInterval> | undefined;
 
   function applyStatus(indicator: Indicator, description: string, updatedAt: string): void {
-    const icon = indicatorToIcon(indicator);
+    const icon = INDICATOR_ICONS[indicator];
     statusBarItem.text = `${icon} GitHub: ${description}`;
     statusBarItem.backgroundColor = indicatorToBackground(indicator);
     statusBarItem.tooltip = new vscode.MarkdownString(
