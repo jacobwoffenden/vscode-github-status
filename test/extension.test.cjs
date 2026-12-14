@@ -120,3 +120,38 @@ for (const outcome of ["success", "failure"]) {
     assert.equal(vscode.item.backgroundColor, backgroundColor);
   });
 }
+
+for (const [value, expectedMinutes] of [
+  [0, 5], [61, 5], ["10", 5], [NaN, 5], [Infinity, 5], [undefined, 5],
+  [1, 1], [1.5, 1.5], [60, 60],
+]) {
+  const label = typeof value === "string" ? JSON.stringify(value) : String(value);
+  test(`poll interval ${label} schedules ${expectedMinutes} min on activation and changes`, (t) => {
+    let configured = value;
+    let onChange;
+    t.mock.method(vscode.workspace, "getConfiguration", () => ({
+      get: (key) => key === "pollIntervalMinutes" ? configured : undefined,
+    }));
+    t.mock.method(vscode.workspace, "onDidChangeConfiguration", (handler) => {
+      onChange = handler;
+      return { dispose() {} };
+    });
+    t.mock.method(https, "get", () => { throw new Error("Offline"); });
+    const schedule = t.mock.method(globalThis, "setInterval", () => ({}));
+    const cancel = t.mock.method(globalThis, "clearInterval", () => {});
+    const subscriptions = [];
+    t.after(() => subscriptions.forEach((entry) => entry.dispose()));
+
+    activate({ subscriptions });
+    assert.equal(schedule.mock.calls[0].arguments[1], expectedMinutes * 60_000);
+
+    const event = { affectsConfiguration: (key) => key === "githubStatus.pollIntervalMinutes" };
+    configured = 10;
+    onChange(event);
+    assert.equal(schedule.mock.calls[1].arguments[1], 600_000);
+    configured = value;
+    onChange(event);
+    assert.equal(schedule.mock.calls[2].arguments[1], expectedMinutes * 60_000);
+    assert.equal(cancel.mock.calls[1].arguments[0], schedule.mock.calls[1].result);
+  });
+}
