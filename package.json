@@ -50,16 +50,18 @@
   "scripts": {
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "lint": "eslint src --ext ts",
+    "lint": "eslint src",
     "package": "vsce package"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@types/node": "20.19.43",
     "@types/vscode": "1.134.0",
     "@typescript-eslint/eslint-plugin": "8.68.0",
     "@typescript-eslint/parser": "8.68.0",
-    "@vscode/vsce": "3.9.2",
-    "eslint": "8.57.1",
+    "@vscode/vsce": "4.1.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
     "typescript": "5.9.3"
   }
 }
