@@ -23,6 +23,7 @@ jobs:
           allowed-endpoints: >
             *.stepsecurity.io:443
             github.com:443
+            nodejs.org:443
 
       - name: Checkout
         id: checkout
