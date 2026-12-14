@@ -17,8 +17,11 @@ jobs:
         id: harden_runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
-          egress-policy: audit
           secure-registry: true
+          egress-policy: block
+          allowed-endpoints: >
+            *.stepsecurity.io:443
+            github.com:443
 
       - name: Checkout
         id: checkout
