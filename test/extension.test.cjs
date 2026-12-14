@@ -92,3 +92,31 @@ test("disposal cancels all pending requests without updating the UI", { timeout:
   await Promise.all([first.pending, first.closed, second.pending, second.closed]);
   assert.equal(vscode.item.text, before);
 });
+
+for (const outcome of ["success", "failure"]) {
+  test(`a late ${outcome} cannot overwrite a newer incident`, { timeout: 5000 }, async (t) => {
+    const { startRequest } = await setup(t);
+    const older = await startRequest();
+    const newer = await startRequest();
+    newer.response.end(JSON.stringify({
+      page: { updated_at: "2026-12-14T12:01:00Z" },
+      status: { indicator: "critical", description: "Major outage" },
+    }));
+    await newer.pending;
+    const { text, tooltip, backgroundColor } = vscode.item;
+    assert.equal(text, "$(stop-circle) GitHub: Major outage");
+
+    if (outcome === "success") {
+      older.response.end(JSON.stringify({
+        page: { updated_at: "2026-12-14T12:00:00Z" },
+        status: { indicator: "none", description: "Operational" },
+      }));
+    } else {
+      older.response.destroy();
+    }
+    await older.pending;
+    assert.equal(vscode.item.text, text);
+    assert.equal(vscode.item.tooltip, tooltip);
+    assert.equal(vscode.item.backgroundColor, backgroundColor);
+  });
+}
