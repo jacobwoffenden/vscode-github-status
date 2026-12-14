@@ -70,9 +70,14 @@ The extension:
 
 ### Prerequisites
 
-- Node.js 18+
-- TypeScript 5.9+
+- Node.js 24 or later (CI and the dev container use Node.js 24)
 - VS Code 1.134+
+
+Install the locked dependencies, including TypeScript, from the repository root.
+
+```bash
+npm ci
+```
 
 ### Build
 
