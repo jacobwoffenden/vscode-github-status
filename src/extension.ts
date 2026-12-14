@@ -4,6 +4,8 @@ import * as https from "https";
 const STATUS_API_URL = "https://www.githubstatus.com/api/v2/status.json";
 const STATUS_PAGE_URL = "https://www.githubstatus.com";
 
+const REQUEST_TIMEOUT_MS = 15_000;
+
 type Indicator = "none" | "minor" | "major" | "critical";
 
 interface GitHubStatus {
@@ -35,21 +37,23 @@ function isGitHubStatus(value: unknown): value is GitHubStatus {
   );
 }
 
-function fetchStatus(): Promise<GitHubStatus> {
+function fetchStatus(signal: AbortSignal): Promise<GitHubStatus> {
   return new Promise((resolve, reject) => {
     https
-      .get(STATUS_API_URL, (res) => {
+      .get(STATUS_API_URL, { signal }, (res) => {
+        res.on("error", reject);
+        res.on("aborted", () => reject(new Error("GitHub Status response interrupted")));
         let data = "";
 
         if (res.statusCode !== 200) {
-          res.resume();
+          res.destroy();
           reject(new Error(`GitHub Status API responded with ${res.statusCode ?? "an unexpected status"}`));
           return;
         }
 
         const contentType = res.headers["content-type"];
         if (contentType && !contentType.includes("application/json")) {
-          res.resume();
+          res.destroy();
           reject(new Error(`GitHub Status API returned unexpected content type: ${contentType}`));
           return;
         }
@@ -108,6 +112,7 @@ export function activate(context: vscode.ExtensionContext): void {
   statusBarItem.text = "$(sync~spin) GitHub";
   statusBarItem.show();
 
+  const lifetime = new AbortController();
   let pollTimer: ReturnType<typeof setInterval> | undefined;
 
   function applyStatus(indicator: Indicator, description: string, updatedAt: string): void {
@@ -120,14 +125,22 @@ export function activate(context: vscode.ExtensionContext): void {
   }
 
   async function refresh(): Promise<void> {
+    if (lifetime.signal.aborted) {
+      return;
+    }
     statusBarItem.text = "$(sync~spin) GitHub";
     statusBarItem.backgroundColor = undefined;
     statusBarItem.tooltip = "Fetching GitHub status…";
 
     try {
-      const data = await fetchStatus();
+      const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
+      const data = await fetchStatus(signal);
+      lifetime.signal.throwIfAborted();
       applyStatus(data.status.indicator, data.status.description, data.page.updated_at);
     } catch {
+      if (lifetime.signal.aborted) {
+        return;
+      }
       statusBarItem.text = "$(alert) GitHub: Unknown";
       statusBarItem.backgroundColor = undefined;
       statusBarItem.tooltip = "Failed to fetch GitHub status. Click to open GitHub Status page.";
@@ -144,6 +157,7 @@ export function activate(context: vscode.ExtensionContext): void {
   }
 
   function stopPolling(): void {
+    lifetime.abort();
     if (pollTimer) {
       clearInterval(pollTimer);
       pollTimer = undefined;
@@ -151,9 +165,7 @@ export function activate(context: vscode.ExtensionContext): void {
   }
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("githubStatus.refresh", () => {
-      void refresh();
-    }),
+    vscode.commands.registerCommand("githubStatus.refresh", refresh),
     vscode.commands.registerCommand("githubStatus.openStatusPage", () => {
       void vscode.env.openExternal(vscode.Uri.parse(STATUS_PAGE_URL));
     }),
@@ -162,8 +174,8 @@ export function activate(context: vscode.ExtensionContext): void {
         startPolling();
       }
     }),
-    statusBarItem,
-    { dispose: stopPolling }
+    { dispose: stopPolling },
+    statusBarItem
   );
 
   void refresh();

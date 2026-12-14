@@ -30,9 +30,9 @@ jobs:
         id: install_dependencies
         run: npm ci
 
-      - name: Compile
-        id: compile
-        run: npm run compile
+      - name: Compile and test
+        id: test
+        run: npm test
 
       - name: Lint
         id: lint
