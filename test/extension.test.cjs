@@ -1,0 +1,94 @@
+const assert = require("node:assert/strict");
+const { once } = require("node:events");
+const http = require("node:http");
+const https = require("node:https");
+const { registerHooks } = require("node:module");
+const { test } = require("node:test");
+const { pathToFileURL } = require("node:url");
+const vscode = require("./vscode.cjs");
+
+const hooks = registerHooks({
+  resolve(name, context, next) {
+    if (name === "vscode") {
+      return { url: pathToFileURL(require.resolve("./vscode.cjs")).href, shortCircuit: true };
+    }
+    return next(name, context);
+  },
+});
+const { activate } = require("../out/extension.js");
+hooks.deregister();
+
+async function setup(t) {
+  const server = http.createServer();
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const subscriptions = [];
+  function dispose() {
+    for (const entry of subscriptions.splice(0)) entry.dispose();
+  }
+  t.after(() => {
+    dispose();
+    server.closeAllConnections();
+    server.close();
+  });
+
+  // Exercise real Node request and response streams without contacting GitHub.
+  const url = `http://127.0.0.1:${server.address().port}`;
+  let request;
+  t.mock.method(https, "get", (_, options, callback) => {
+    request = http.get(url, options, callback);
+    return request;
+  });
+  let stall = false;
+  server.on("request", (_, res) => {
+    if (stall) return;
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({
+      page: { updated_at: "2026-12-14T12:00:00Z" },
+      status: { indicator: "none", description: "Operational" },
+    }));
+  });
+  activate({ subscriptions });
+  await t.waitFor(() => assert.equal(vscode.item.text, "$(pass) GitHub: Operational"));
+  async function startRequest() {
+    stall = true;
+    const pending = vscode.commands.refresh();
+    const client = request;
+    const [, response] = await once(server, "request");
+    stall = false;
+    return { pending, client, response, closed: once(response, "close") };
+  }
+  return { startRequest, dispose };
+}
+
+for (const failure of ["stalled headers", "stalled body", "interrupted body"]) {
+  test(`recovers after ${failure}`, { timeout: 5000 }, async (t) => {
+    const { startRequest } = await setup(t);
+    const deadline = new AbortController();
+    const timeout = t.mock.method(AbortSignal, "timeout", () => deadline.signal);
+    const { pending, client, response, closed } = await startRequest();
+    assert.equal(timeout.mock.calls[0].arguments[0], 15_000);
+    timeout.mock.restore();
+    if (failure !== "stalled headers") {
+      const received = once(client, "response");
+      response.write('{"page":');
+      await received;
+    }
+    if (failure === "interrupted body") response.destroy();
+    else deadline.abort();
+    await Promise.all([pending, closed]);
+    assert.equal(vscode.item.text, "$(alert) GitHub: Unknown");
+    await vscode.commands.refresh();
+    assert.equal(vscode.item.text, "$(pass) GitHub: Operational");
+  });
+}
+
+test("disposal cancels all pending requests without updating the UI", { timeout: 5000 }, async (t) => {
+  const { startRequest, dispose } = await setup(t);
+  const first = await startRequest();
+  const second = await startRequest();
+  const before = vscode.item.text;
+  dispose();
+  await Promise.all([first.pending, first.closed, second.pending, second.closed]);
+  assert.equal(vscode.item.text, before);
+});
