@@ -30,6 +30,10 @@ jobs:
         id: install_dependencies
         run: npm ci
 
+      - name: Package VSIX from a clean checkout
+        id: package
+        run: npm run package
+
       - name: Compile and test
         id: test
         run: npm test
