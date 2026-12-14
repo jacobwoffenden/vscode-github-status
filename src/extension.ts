@@ -113,6 +113,7 @@ export function activate(context: vscode.ExtensionContext): void {
   statusBarItem.show();
 
   const lifetime = new AbortController();
+  let latestRefresh = 0;
   let pollTimer: ReturnType<typeof setInterval> | undefined;
 
   function applyStatus(indicator: Indicator, description: string, updatedAt: string): void {
@@ -128,6 +129,9 @@ export function activate(context: vscode.ExtensionContext): void {
     if (lifetime.signal.aborted) {
       return;
     }
+    const refreshId = ++latestRefresh;
+    const isCurrent = () => refreshId === latestRefresh && !lifetime.signal.aborted;
+
     statusBarItem.text = "$(sync~spin) GitHub";
     statusBarItem.backgroundColor = undefined;
     statusBarItem.tooltip = "Fetching GitHub status…";
@@ -135,10 +139,11 @@ export function activate(context: vscode.ExtensionContext): void {
     try {
       const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
       const data = await fetchStatus(signal);
-      lifetime.signal.throwIfAborted();
-      applyStatus(data.status.indicator, data.status.description, data.page.updated_at);
+      if (isCurrent()) {
+        applyStatus(data.status.indicator, data.status.description, data.page.updated_at);
+      }
     } catch {
-      if (lifetime.signal.aborted) {
+      if (!isCurrent()) {
         return;
       }
       statusBarItem.text = "$(alert) GitHub: Unknown";

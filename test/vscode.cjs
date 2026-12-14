@@ -13,6 +13,7 @@ module.exports = {
   },
   window: { createStatusBarItem: () => item },
   StatusBarAlignment: { Left: 1 },
+  ThemeColor: class {},
   MarkdownString: class {},
   workspace: {
     getConfiguration: () => ({ get: (_, fallback) => fallback }),
