@@ -12,7 +12,19 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      id-token: write
     steps:
+      - name: Harden Runner
+        id: harden_runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          secure-registry: true
+          egress-policy: block
+          allowed-endpoints: >
+            *.stepsecurity.io:443
+            github.com:443
+            nodejs.org:443
+
       - name: Checkout
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
